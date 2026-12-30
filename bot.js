@@ -1,22 +1,20 @@
 const mineflayer = require('mineflayer');
 
 const HOST = 'play.lostdrkc.in';
-const PORT = 25565;
 const USERNAME = 'billionior';
 const ALLOWED_TPA_USER = 'yehheropie';
-const PASSWORD = process.env.BOT_PASSWORD; // GitHub Secrets se aayega
+const PASSWORD = process.env.BOT_PASSWORD;
 
-// 5 hours 40 mins (6 hr GitHub Actions limit se pehle safely band hoga)
+// 5 hours 40 mins
 const SESSION_MS = (5 * 60 + 40) * 60 * 1000;
 
 let bot;
 let serverJoined = false;
 let shuttingDown = false;
-let authSent = false;
+let loginSent = false;
 let reconnectAttempts = 0;
 
 function getReconnectDelayMs() {
-  // 1m -> 2m -> 4m -> 8m -> 10m max + random jitter
   const baseMs = Math.min(600_000, 60_000 * Math.pow(2, reconnectAttempts));
   const jitterMs = Math.floor(Math.random() * 15_000);
   return baseMs + jitterMs;
@@ -25,22 +23,20 @@ function getReconnectDelayMs() {
 function startBot() {
   if (shuttingDown) return;
 
-  console.log(`[BOT] Connecting to ${HOST}:${PORT} as ${USERNAME}...`);
+  console.log(`[BOT] Connecting to ${HOST} as ${USERNAME}...`);
   serverJoined = false;
-  authSent = false;
+  loginSent = false;
 
   bot = mineflayer.createBot({
     host: HOST,
-    port: PORT,
     username: USERNAME,
-    auth: 'offline', // cracked/offline server auth (AuthMe/LoginSecurity)
-    version: false   // auto-detect server version
+    auth: 'offline',
+    version: false
   });
 
   bot.on('spawn', () => {
-    reconnectAttempts = 0; // successful join -> reset backoff
+    reconnectAttempts = 0;
     console.log('[BOT] Spawned in server.');
-    // Fallback: agar 8 sec tak auth prompt na aaye to direct /server Survival try karega
     setTimeout(() => {
       if (!serverJoined && bot && bot.entity) {
         console.log('[BOT] Fallback: sending /server Survival');
@@ -55,29 +51,13 @@ function startBot() {
     const lower = msg.toLowerCase();
     console.log(`[CHAT] ${msg}`);
 
-    // 1. Register handling
-    if (!authSent && lower.includes('/register')) {
+    // Only login (already manually registered)
+    if (!loginSent && lower.includes('/login')) {
       if (!PASSWORD) {
         console.log('[ERROR] BOT_PASSWORD secret missing!');
         return;
       }
-      authSent = true;
-      console.log('[BOT] Registering...');
-      bot.chat(`/register ${PASSWORD} ${PASSWORD}`);
-      setTimeout(() => {
-        if (bot) bot.chat('/server Survival');
-        serverJoined = true;
-      }, 3000);
-      return;
-    }
-
-    // 2. Login handling
-    if (!authSent && lower.includes('/login')) {
-      if (!PASSWORD) {
-        console.log('[ERROR] BOT_PASSWORD secret missing!');
-        return;
-      }
-      authSent = true;
+      loginSent = true;
       console.log('[BOT] Logging in...');
       bot.chat(`/login ${PASSWORD}`);
       setTimeout(() => {
@@ -87,12 +67,9 @@ function startBot() {
       return;
     }
 
-    // 3. Successful login/register confirm hone par Survival join
     if (
       !serverJoined &&
-      (lower.includes('successfully logged in') ||
-        lower.includes('successfully registered') ||
-        lower.includes('welcome'))
+      (lower.includes('successfully logged in') || lower.includes('welcome'))
     ) {
       serverJoined = true;
       setTimeout(() => {
@@ -100,7 +77,7 @@ function startBot() {
       }, 2000);
     }
 
-    // 4. Only accept TPA from yehheropie
+    // Only accept TPA from yehheropie
     if (
       lower.includes(ALLOWED_TPA_USER.toLowerCase()) &&
       (lower.includes('requested to teleport') ||
@@ -114,7 +91,7 @@ function startBot() {
   });
 
   bot.on('kicked', (reason) => {
-    console.log('[BOT] Kicked:', reason);
+    console.log('[BOT] Kicked:', JSON.stringify(reason));
   });
 
   bot.on('error', (err) => {
@@ -123,7 +100,7 @@ function startBot() {
 
   bot.on('end', () => {
     if (shuttingDown) {
-      console.log('[BOT] Session ended cleanly for auto-restart.');
+      console.log('[BOT] Session ended cleanly.');
       process.exit(0);
     }
     const delayMs = getReconnectDelayMs();
@@ -133,7 +110,7 @@ function startBot() {
   });
 }
 
-// Anti-AFK (har 60 sec mein halka jump taaki server AFK kick na kare)
+// Anti-AFK jump every 60s
 setInterval(() => {
   if (bot && bot.entity && !shuttingDown) {
     bot.setControlState('jump', true);
@@ -141,9 +118,9 @@ setInterval(() => {
   }
 }, 60000);
 
-// 5h 40m baad clean shutdown -> GitHub Actions next run trigger karega
+// Clean shutdown at 5h 40m
 setTimeout(() => {
-  console.log('[BOT] 5h 40m reached. Closing bot so next workflow can start...');
+  console.log('[BOT] 5h 40m reached. Closing bot...');
   shuttingDown = true;
   if (bot) bot.quit();
   setTimeout(() => process.exit(0), 5000);
