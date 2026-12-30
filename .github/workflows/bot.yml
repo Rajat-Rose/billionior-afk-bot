@@ -1,0 +1,44 @@
+name: Billionior 24/7 Bot
+
+on:
+  workflow_dispatch:
+  schedule:
+    # Backup cron: agar kabhi chain break ho to har 6 ghante mein dobara start ho jayega
+    - cron: '0 */6 * * *'
+
+concurrency:
+  group: billionior-bot
+  cancel-in-progress: false
+
+permissions:
+  actions: write
+  contents: read
+
+jobs:
+  run-bot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Install dependencies
+        run: npm install
+
+      - name: Run bot (5h 40m session)
+        env:
+          BOT_PASSWORD: ${{ secrets.BOT_PASSWORD }}
+        run: node bot.js
+
+      - name: Auto-trigger next session
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh workflow run bot.yml --ref main
