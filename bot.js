@@ -13,6 +13,14 @@ let bot;
 let serverJoined = false;
 let shuttingDown = false;
 let authSent = false;
+let reconnectAttempts = 0;
+
+function getReconnectDelayMs() {
+  // 1m -> 2m -> 4m -> 8m -> 10m max + random jitter
+  const baseMs = Math.min(600_000, 60_000 * Math.pow(2, reconnectAttempts));
+  const jitterMs = Math.floor(Math.random() * 15_000);
+  return baseMs + jitterMs;
+}
 
 function startBot() {
   if (shuttingDown) return;
@@ -30,6 +38,7 @@ function startBot() {
   });
 
   bot.on('spawn', () => {
+    reconnectAttempts = 0; // successful join -> reset backoff
     console.log('[BOT] Spawned in server.');
     // Fallback: agar 8 sec tak auth prompt na aaye to direct /server Survival try karega
     setTimeout(() => {
@@ -117,12 +126,14 @@ function startBot() {
       console.log('[BOT] Session ended cleanly for auto-restart.');
       process.exit(0);
     }
-    console.log('[BOT] Disconnected. Reconnecting in 15 seconds...');
-    setTimeout(startBot, 15000);
+    const delayMs = getReconnectDelayMs();
+    reconnectAttempts += 1;
+    console.log(`[BOT] Disconnected. Reconnecting in ${Math.round(delayMs / 1000)}s...`);
+    setTimeout(startBot, delayMs);
   });
 }
 
-// Anti-AFK (har 60 sec mein halka jump/look taaki server AFK kick na kare)
+// Anti-AFK (har 60 sec mein halka jump taaki server AFK kick na kare)
 setInterval(() => {
   if (bot && bot.entity && !shuttingDown) {
     bot.setControlState('jump', true);
